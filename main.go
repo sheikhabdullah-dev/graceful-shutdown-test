@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -46,6 +47,7 @@ type config struct {
 	count      int
 	pid1       bool
 	cleanup    string
+	cleaning   sync.Mutex
 	worked     bool // the server has answered once
 }
 

@@ -168,7 +168,10 @@ func (s *server) stop() {
 	s.c.clean()
 }
 
+// clean runs the user's command, one at a time.
 func (c *config) clean() {
+	c.cleaning.Lock()
+	defer c.cleaning.Unlock()
 	if c.cleanup != "" {
 		exec.Command("sh", "-c", c.cleanup).Run()
 	}

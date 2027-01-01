@@ -33,5 +33,5 @@ try "nginx, SIGQUIT" --signal QUIT --balancer 0 -- nginx -c "$PWD/nginx.conf"
 
 for program in node_plain.js node_close.js; do
   try "Docker, $program" --balancer 0 --cleanup "docker rm -f gst-web" -- \
-    docker run --rm --name gst-web --network host -v "$PWD:/app" -w /app -e PORT=8080 node:22-alpine node $program
+    docker run --name gst-web --network host -v "$PWD:/app" -w /app -e PORT=8080 node:22-alpine node $program
 done
