@@ -205,12 +205,12 @@ func (c *config) checkIdle() (finding, error) {
 	case len(s.orphans) > 0:
 		f.Level = note
 		f.Text = fmt.Sprintf("the started process ended %s after the signal while the server was still running", span(s.took()))
-		f.Why = "the signal never reached " + fmt.Sprintf("%q", clip(s.orphans[len(s.orphans)-1].command, 60))
-	case bySignal && sig == c.signal:
+		f.Why = fmt.Sprintf("%q did not get the signal, or did not stop in time", clip(s.orphans[len(s.orphans)-1].command, 60))
+	case s.bare && bySignal:
 		f.Level = note
 		f.Text = "the server " + s.ending()
 		f.Why = "a request that is running dies with it, and the first process of a container can ignore the signal instead. Use --pid1 to test that"
-	case bySignal || (s.cmd.ProcessState.ExitCode() != 0 && s.cmd.ProcessState.ExitCode() != 128+int(c.signal)):
+	case bySignal && sig != c.signal || !bySignal && (s.cmd.ProcessState.ExitCode() != 0 && s.cmd.ProcessState.ExitCode() != 128+int(c.signal)):
 		f.Level = note
 		f.Text = "the server " + s.ending()
 		f.Why = "container platforms show this as a crash"
@@ -229,10 +229,13 @@ func (c *config) ignored(s *server) (why, fix string) {
 	}
 	if len(s.children) > 0 {
 		child := clip(s.children[len(s.children)-1].command, 60)
-		return fmt.Sprintf("the signal went to %q, which did not pass it on to %q", name, child),
-			"start the server itself, not through a shell or package script. In a shell script, use exec. In a Dockerfile, use CMD [\"program\", \"argument\"]"
+		why = fmt.Sprintf("the signal went to %q, and it did not stop, or did not pass the signal on to %q", name, child)
+		if s.bare {
+			why = fmt.Sprintf("the signal went to %q, which has no handler and did not pass it on to %q", name, child)
+		}
+		return why, "start the server itself, not through a shell or package script. In a shell script, use exec. In a Dockerfile, use CMD [\"program\", \"argument\"]"
 	}
-	if c.pid1 {
+	if c.pid1 && s.bare {
 		return "process 1 of a container ignores SIG" + c.signalName + " unless the program has a handler for it",
 			"add a handler for SIG" + c.signalName + ", or run the container with an init such as docker run --init"
 	}
@@ -314,7 +317,7 @@ func (c *config) judgeRunning(f *finding, s *server) {
 
 // whyLost explains lost requests by how the server ended.
 func (c *config) whyLost(s *server, list []shot) (why, fix string) {
-	sig, bySignal := endedBySignal(s.cmd)
+	_, bySignal := endedBySignal(s.cmd)
 	var last time.Duration
 	status := 0
 	for _, r := range list {
@@ -333,11 +336,11 @@ func (c *config) whyLost(s *server, list []shot) (why, fix string) {
 			"start the server itself, not through a shell or package script. Use --pid1 to test it as the first process of a container"
 	case s.killed:
 		return "the server " + s.ending(), "finish the running requests, then exit. Give up on the last ones before the grace period ends"
-	case bySignal && sig == c.signal:
+	case s.bare && bySignal:
 		return "the server " + s.ending(), "on SIG" + c.signalName + ", stop taking new connections, let the running requests finish, then exit"
 	case last < s.took()-100*time.Millisecond:
 		return fmt.Sprintf("the server closed these connections itself and ended only %s after the signal", span(s.took())),
-			"let running requests finish before you close their connections"
+			"let running requests finish before you close their connections. This includes requests that wait for a free worker"
 	}
 	return "the server " + s.ending() + ", without waiting for them", "wait for the running requests before you exit, and check the time limit of your server's shutdown"
 }
@@ -526,7 +529,7 @@ func crossed(list []shot) bool {
 			return false
 		}
 	}
-	return count(list)*4 <= len(list)
+	return count(list)*2 <= len(list)
 }
 
 // askOnce returns false when the connection can't be used again.

@@ -44,7 +44,8 @@ type server struct {
 
 	mu       sync.Mutex
 	children []process
-	orphans  []process // still running when the started process ended
+	orphans  []process // set if the server was still listening when the started process ended
+	bare     bool      // the started process surely has no handler for the signal
 	end      time.Time
 	signalAt time.Time
 	killed   bool // still running at the end of the grace period
@@ -52,7 +53,7 @@ type server struct {
 
 // launch starts the command and waits until it answers.
 func (c *config) launch() (*server, error) {
-	if !waitFor(5*time.Second, func() bool { return !listening(c.addr) }) {
+	if !waitFor(5*time.Second, 200*time.Millisecond, func() bool { return !listening(c.addr) }) {
 		return nil, fmt.Errorf("something else already listens on %s", c.addr)
 	}
 	s := &server{c: c, exited: make(chan struct{})}
@@ -79,7 +80,7 @@ func (c *config) launch() (*server, error) {
 	}
 	go func() { io.Copy(&s.out, r); r.Close() }()
 	go s.watch()
-	ready := waitFor(c.startLimit, func() bool {
+	ready := waitFor(c.startLimit, 20*time.Millisecond, func() bool {
 		select {
 		case <-s.exited:
 			return true
@@ -113,9 +114,11 @@ func (s *server) watch() {
 	s.cmd.Wait()
 	s.mu.Lock()
 	s.end = time.Now()
-	for _, p := range s.children {
-		if alive(p.pid) {
-			s.orphans = append(s.orphans, p)
+	if !s.signalAt.IsZero() && len(s.children) > 0 && listening(s.c.addr) {
+		for _, p := range s.children {
+			if alive(p.pid) {
+				s.orphans = append(s.orphans, p)
+			}
 		}
 	}
 	s.mu.Unlock()
@@ -126,6 +129,8 @@ func (s *server) watch() {
 // signal asks the server to stop and kills it at the end of the grace period.
 func (s *server) signal() error {
 	s.mu.Lock()
+	yes, known := handles(s.cmd.Process.Pid, s.c.signal)
+	s.bare = known && !yes
 	s.signalAt = time.Now()
 	s.mu.Unlock()
 	time.AfterFunc(s.c.grace, func() {
@@ -160,8 +165,10 @@ func (s *server) ending() string {
 		return fmt.Sprintf("was still running after %s and was killed", span(s.c.grace))
 	case len(s.orphans) > 0:
 		return fmt.Sprintf("ended %s after SIG%s, and took the program it had started down with it", span(s.took()), s.c.signalName)
-	case bySignal && sig == s.c.signal:
+	case s.bare && bySignal:
 		return fmt.Sprintf("has no handler for SIG%s and died %s after it", s.c.signalName, span(s.took()))
+	case bySignal && sig == s.c.signal:
+		return fmt.Sprintf("ended %s after SIG%s", span(s.took()), s.c.signalName)
 	case bySignal:
 		return fmt.Sprintf("died of %s %s after SIG%s", sig, span(s.took()), s.c.signalName)
 	}
@@ -176,8 +183,8 @@ func listening(addr string) bool {
 	return err == nil
 }
 
-func waitFor(limit time.Duration, ok func() bool) bool {
-	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+func waitFor(limit, pause time.Duration, ok func() bool) bool {
+	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(pause) {
 		if ok() {
 			return true
 		}

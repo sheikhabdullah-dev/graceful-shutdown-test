@@ -172,7 +172,13 @@ func main() {
 		for running.Load() > 0 {
 			time.Sleep(5 * time.Millisecond)
 		}
+		time.Sleep(50 * time.Millisecond) // the last answers leave
 		return
+	case "raise": // stops well and then dies of the signal, as uvicorn does
+		srv.Shutdown(context.Background())
+		signal.Reset(syscall.SIGTERM)
+		syscall.Kill(os.Getpid(), syscall.SIGTERM)
+		time.Sleep(time.Second)
 	case "backlog": // the socket stays open, but nobody takes the connections
 		listener.pause.Store(true)
 		time.Sleep(2 * slow)

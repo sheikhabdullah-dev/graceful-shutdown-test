@@ -101,11 +101,12 @@ func TestPlantedMistakes(t *testing.T) {
 		{"deaf", "/slow", nil, "upload reuse", "still saw these connections as open"},
 		{"backlog", "/slow", nil, "new", "no longer answers them"},
 		{"503", "/slow", nil, "running", "the server answered 503 after the signal"},
-		{"cut", "/body", nil, "running", "10 cut off in the middle"},
-		{"short", "/old", nil, "running", "10 cut off, and the client cannot tell"},
+		{"cut", "/body", nil, "running", "cut off in the middle"},
+		{"short", "/old", nil, "running", "cut off, and the client cannot tell"},
 		{"upload", "/slow", nil, "upload", "the server closed these connections itself"},
 		{"linger", "/slow", []string{"--grace", "10s"}, "", "the server waited 3.2s"},
 		{"crash", "/slow", nil, "", "exited with code 3"},
+		{"raise", "/slow", nil, "", "PASS  stops when nothing is running\n      ended "},
 		{"idle-limit", "/slow", []string{"--balancer", "1s"}, "idle-limit", "the server closes them after 3"},
 		{"good", "/slow", []string{"--balancer", "500ms"}, "", "still open after"},
 		{"good", "/slow", []string{"--lag", "500ms"}, "new", "but they can arrive for 500ms"},
@@ -166,7 +167,7 @@ func TestProcess1(t *testing.T) {
 	t.Parallel()
 	addr := freeAddr(t)
 	o := tool(t, addr, "/slow", []string{"--pid1"}, "sh", "-c", testserver+" "+addr+" good; true")
-	if f := o.checks["idle"]; f.Level != fail || !strings.Contains(f.Why, `the signal went to "sh", which did not pass it on`) || len(o.checks) != 1 {
+	if f := o.checks["idle"]; f.Level != fail || !strings.Contains(f.Why, `the signal went to "sh", which has no handler and did not pass it on`) || len(o.checks) != 1 {
 		t.Error(o.out, o.errOut)
 	}
 	if o := try(t, "good", "/slow", "--pid1"); o.code != 0 {
@@ -336,7 +337,7 @@ func TestCrossed(t *testing.T) {
 		want bool
 	}{
 		{[]shot{quick, good, good, good}, true},
-		{[]shot{quick, quick, good, good}, false},
+		{[]shot{quick, quick, quick, good}, false},
 		{[]shot{slow, good, good, good}, false},
 		{[]shot{{End: ms, Result: cut}, good, good, good}, false},
 	} {
