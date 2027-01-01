@@ -278,6 +278,9 @@ func TestStartsAgain(t *testing.T) {
 func TestDrawing(t *testing.T) {
 	t.Parallel()
 	o := try(t, "exit-now", "/slow")
+	if bytes.Contains(o.svg, []byte("new connections")) {
+		t.Error("a check that did not fail is in the picture")
+	}
 	d := xml.NewDecoder(bytes.NewReader(o.svg))
 	red := 0
 	for {
