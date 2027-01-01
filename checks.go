@@ -227,7 +227,8 @@ func (c *config) ignored(s *server) (why, fix string) {
 	if i := strings.LastIndexByte(name, '/'); i >= 0 {
 		name = name[i+1:]
 	}
-	if len(s.children) > 0 {
+	container := name == "docker" || name == "podman"
+	if len(s.children) > 0 && !container {
 		child := clip(s.children[len(s.children)-1].command, 60)
 		why = fmt.Sprintf("the signal went to %q, and it did not stop, or did not pass the signal on to %q", name, child)
 		if s.bare {
@@ -235,7 +236,7 @@ func (c *config) ignored(s *server) (why, fix string) {
 		}
 		return why, "start the server itself, not through a shell or package script. In a shell script, use exec. In a Dockerfile, use CMD [\"program\", \"argument\"]"
 	}
-	if c.pid1 {
+	if c.pid1 || container {
 		return "the first process of a container ignores SIG" + c.signalName + " unless the program stops itself in a handler",
 			"stop the server in a handler for SIG" + c.signalName + ", or run the container with an init such as docker run --init"
 	}

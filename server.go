@@ -51,8 +51,22 @@ type server struct {
 	killed   bool // still running at the end of the grace period
 }
 
-// launch starts the command and waits until it answers.
-func (c *config) launch() (*server, error) {
+// launch starts the command and waits until it answers. A server that has worked before
+// gets more than one try, because the port or the container name can take a moment to be free.
+func (c *config) launch() (s *server, err error) {
+	for try := 0; ; try++ {
+		if s, err = c.launchOnce(); err == nil {
+			c.worked = true
+			return s, nil
+		}
+		if !c.worked || try == 4 {
+			return nil, err
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+func (c *config) launchOnce() (*server, error) {
 	if !waitFor(5*time.Second, 200*time.Millisecond, func() bool { return !listening(c.addr) }) {
 		return nil, fmt.Errorf("something else already listens on %s", c.addr)
 	}

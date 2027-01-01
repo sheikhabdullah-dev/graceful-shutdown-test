@@ -265,6 +265,16 @@ func TestLeavesNothingBehind(t *testing.T) {
 	}
 }
 
+// The second start fails once, as with a port or a container name that is not free yet.
+func TestStartsAgain(t *testing.T) {
+	t.Parallel()
+	addr, dir := freeAddr(t), t.TempDir()
+	script := `cd ` + dir + `; echo x >> starts; [ "$(grep -c x starts)" = 2 ] && exit 1; exec ` + testserver + ` ` + addr + ` good`
+	if o := tool(t, addr, "/slow", nil, "sh", "-c", script); o.code != 0 {
+		t.Error(o.out, o.errOut)
+	}
+}
+
 func TestDrawing(t *testing.T) {
 	t.Parallel()
 	o := try(t, "exit-now", "/slow")

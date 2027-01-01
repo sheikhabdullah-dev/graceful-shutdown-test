@@ -18,12 +18,14 @@ const (
 	maxLanes = 24
 )
 
-// drawing shows each request as a bar on a time line around the signal.
+// drawing shows each request as a bar on a time line around the signal. If a check
+// failed, it leaves out those that did not.
 func (r *report) drawing() []byte {
+	failed := slices.ContainsFunc(r.list, func(f finding) bool { return f.Level == fail && len(f.Shots) > 0 })
 	var b strings.Builder
 	y := 92
 	for _, f := range r.list {
-		if len(f.Shots) == 0 {
+		if len(f.Shots) == 0 || failed && f.Level != fail {
 			continue
 		}
 		y = panel(&b, f, r.c.signalName, y)

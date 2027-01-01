@@ -10,9 +10,9 @@ try() {
   shift
   echo
   echo "## $title"
-  "$gst" --url http://127.0.0.1:8080/slow --ready / --upload / "$@" 2>/dev/null
+  "$gst" --url http://127.0.0.1:8080/slow --ready / --upload / "$@" 2>/tmp/gst-err
   if [ $? -eq 2 ]; then
-    echo "could not run: $title"
+    cat /tmp/gst-err
     exit 2
   fi
 }

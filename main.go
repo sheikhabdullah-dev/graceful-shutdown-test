@@ -46,6 +46,7 @@ type config struct {
 	count      int
 	pid1       bool
 	cleanup    string
+	worked     bool // the server has answered once
 }
 
 func main() { os.Exit(start(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -71,7 +72,7 @@ func start(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&c.pid1, "pid1", false, "run the server as process 1, as in a container (Linux)")
 	fs.StringVar(&c.cleanup, "cleanup", "", "shell `command` to run after each stop, such as docker rm -f web")
 	jsonFile := fs.String("json", "", "also write the result to this `file`")
-	svgFile := fs.String("svg", "", "draw the requests in this `file`")
+	svgFile := fs.String("svg", "", "draw the requests of the failed checks in this `file`")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
