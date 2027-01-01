@@ -235,9 +235,9 @@ func (c *config) ignored(s *server) (why, fix string) {
 		}
 		return why, "start the server itself, not through a shell or package script. In a shell script, use exec. In a Dockerfile, use CMD [\"program\", \"argument\"]"
 	}
-	if c.pid1 && s.bare {
-		return "process 1 of a container ignores SIG" + c.signalName + " unless the program has a handler for it",
-			"add a handler for SIG" + c.signalName + ", or run the container with an init such as docker run --init"
+	if c.pid1 {
+		return "the first process of a container ignores SIG" + c.signalName + " unless the program stops itself in a handler",
+			"stop the server in a handler for SIG" + c.signalName + ", or run the container with an init such as docker run --init"
 	}
 	return "the program catches or blocks SIG" + c.signalName + " but does not stop",
 		"stop the server in the handler, then exit"

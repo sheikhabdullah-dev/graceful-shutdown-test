@@ -141,6 +141,7 @@ func (s *server) signal() error {
 			s.killed = true
 			s.mu.Unlock()
 			killGroup(s.cmd.Process.Pid)
+			s.c.clean()
 		}
 	})
 	return sendSignal(s.cmd, s.c.signal)
@@ -150,8 +151,12 @@ func (s *server) signal() error {
 func (s *server) stop() {
 	killGroup(s.cmd.Process.Pid)
 	<-s.exited
-	if s.c.cleanup != "" {
-		exec.Command("sh", "-c", s.c.cleanup).Run()
+	s.c.clean()
+}
+
+func (c *config) clean() {
+	if c.cleanup != "" {
+		exec.Command("sh", "-c", c.cleanup).Run()
 	}
 }
 

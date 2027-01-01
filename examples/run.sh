@@ -11,7 +11,10 @@ try() {
   echo
   echo "## $title"
   "$gst" --url http://127.0.0.1:8080/slow --ready / --upload / "$@" 2>/dev/null
-  [ $? -eq 2 ] && echo "could not run: $title" && exit 2
+  if [ $? -eq 2 ]; then
+    echo "could not run: $title"
+    exit 2
+  fi
 }
 
 export PORT=8080
@@ -27,3 +30,8 @@ try "gunicorn, gthread" -- gunicorn -w 2 --threads 16 -b 127.0.0.1:8080 app_wsgi
 try "flask run" --balancer 0 -- flask --app app_wsgi run --port 8080
 try "nginx, SIGTERM" -- nginx -c "$PWD/nginx.conf"
 try "nginx, SIGQUIT" --signal QUIT --balancer 0 -- nginx -c "$PWD/nginx.conf"
+
+for program in node_plain.js node_close.js; do
+  try "Docker, $program" --balancer 0 --cleanup "docker rm -f gst-web" -- \
+    docker run --rm --name gst-web --network host -v "$PWD:/app" -w /app -e PORT=8080 node:22-alpine node $program
+done

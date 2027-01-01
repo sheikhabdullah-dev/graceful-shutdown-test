@@ -39,5 +39,6 @@ jobs:
       # Lets a program without root rights be process 1 of its own namespace.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pip list | grep -i -E '^(fastapi|uvicorn|flask|gunicorn) '; node -v; npm -v; nginx -v
+      - run: docker pull -q node:22-alpine
       - run: go build -o gst .
       - run: sh examples/run.sh "$PWD/gst"
